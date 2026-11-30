@@ -1,10 +1,13 @@
 package com.habitchain.tracker.data
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class HabitRepository(private val dao: HabitDao) {
+class HabitRepository(private val db: AppDatabase) {
+
+    private val dao = db.dao()
 
     val habits: Flow<List<Habit>> = dao.observeHabits()
     val entries: Flow<List<Entry>> = dao.observeEntries()
@@ -42,6 +45,16 @@ class HabitRepository(private val dao: HabitDao) {
     }
 
     suspend fun insertEntries(entries: List<Entry>) = dao.upsertAll(entries)
+
+    /** Replaces everything with a backup in one transaction: all of it lands, or none of it. */
+    suspend fun replaceAll(habits: List<Habit>, entries: List<Entry>) = tapLock.withLock {
+        db.withTransaction {
+            dao.deleteAllEntries()
+            dao.deleteAllHabits()
+            dao.insertHabits(habits)
+            dao.upsertAll(entries)
+        }
+    }
 
     /** Back-filling a day before the habit's start date moves the start date back. */
     private suspend fun extendStartIfNeeded(habitId: Long, day: Long) {

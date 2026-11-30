@@ -15,7 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.HorizontalDivider
+import com.habitchain.tracker.data.Backup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -127,14 +132,73 @@ fun PersonFilterRow(persons: List<String>, selected: String?, onSelect: (String?
     }
 }
 
+/** Save / load buttons for a full backup file. Shows its own confirm dialog before restoring. */
+class BackupActions(val backup: () -> Unit, val restore: () -> Unit)
+
+@Composable
+fun rememberBackupActions(vm: AppViewModel): BackupActions {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<Backup.Contents?>(null) }
+    val toast = { msg: String -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+
+    val createFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) vm.backupTo(uri, toast) }
+
+    val openFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) vm.readBackup(uri) { contents, error ->
+            if (contents != null) pending = contents else toast(error ?: "Couldn't read that file.")
+        }
+    }
+
+    pending?.let { c ->
+        val current = vm.habits.value.size
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Restore this backup?") },
+            text = {
+                Text(
+                    "The backup has ${c.habits.size} habits and ${c.entries.size} tracked days" +
+                        (if (c.exportedAt.isNotBlank()) ", saved ${c.exportedAt.replace('T', ' ')}" else "") +
+                        ".\n\n" +
+                        if (current > 0) "It will REPLACE the $current habit${if (current == 1) "" else "s"} on this phone, with all their history."
+                        else "Your habits will be loaded into the app."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.restore(c, toast)
+                    pending = null
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } }
+        )
+    }
+
+    return BackupActions(
+        backup = { createFile.launch("habitchain-backup-${LocalDate.now()}.json") },
+        restore = { openFile.launch(arrayOf("*/*")) },
+    )
+}
+
 @Composable
 fun ExportMenu(vm: AppViewModel) {
     val context = LocalContext.current
+    val backups = rememberBackupActions(vm)
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
-        Icon(Icons.Filled.Share, contentDescription = "Export")
+        Icon(Icons.Filled.MoreVert, contentDescription = "Backup and export")
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenuItem(
+            text = { Text("Back up all data…") },
+            onClick = { open = false; backups.backup() })
+        DropdownMenuItem(
+            text = { Text("Restore from backup…") },
+            onClick = { open = false; backups.restore() })
+        HorizontalDivider()
         DropdownMenuItem(
             text = { Text("Export CSV (full log)") },
             onClick = {

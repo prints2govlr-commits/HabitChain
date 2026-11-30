@@ -12,7 +12,7 @@ class HabitApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        repository = HabitRepository(AppDatabase.get(this).dao())
+        repository = HabitRepository(AppDatabase.get(this))
         ReminderScheduler.createChannel(this)
         ReminderScheduler.scheduleStreakGuard(this)
     }

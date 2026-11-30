@@ -60,6 +60,7 @@ import com.habitchain.tracker.ui.components.DayNoteDialog
 import com.habitchain.tracker.ui.components.ExportMenu
 import com.habitchain.tracker.ui.components.PersonFilterRow
 import com.habitchain.tracker.ui.components.WeekChain
+import com.habitchain.tracker.ui.components.rememberBackupActions
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -81,6 +82,7 @@ fun HomeScreen(
     }
     val shown = vm.filtered(habits, filter)
     var noteFor by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    val backups = rememberBackupActions(vm)
 
     Scaffold(
         topBar = {
@@ -112,7 +114,7 @@ fun HomeScreen(
             )
         ) {
             if (habits.isEmpty()) {
-                item { EmptyState(onAdd = onAdd, onSamples = vm::addSamples) }
+                item { EmptyState(onAdd = onAdd, onSamples = vm::addSamples, onRestore = backups.restore) }
             } else {
                 item { PersonFilterRow(persons, filter, vm::setFilter) }
                 item { TodaySummary(shown, index, today) }
@@ -313,7 +315,7 @@ private fun WeekdayLabels(firstDay: Long) {
 }
 
 @Composable
-private fun EmptyState(onAdd: () -> Unit, onSamples: (Boolean) -> Unit) {
+private fun EmptyState(onAdd: () -> Unit, onSamples: (Boolean) -> Unit, onRestore: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -332,5 +334,6 @@ private fun EmptyState(onAdd: () -> Unit, onSamples: (Boolean) -> Unit) {
         Button(onClick = onAdd) { Text("Create a habit") }
         OutlinedButton(onClick = { onSamples(false) }) { Text("Add 4 starter habits (Balance Sheet, Cash Flow…)") }
         TextButton(onClick = { onSamples(true) }) { Text("Explore with demo history") }
+        TextButton(onClick = onRestore) { Text("Restore from a backup file") }
     }
 }

@@ -13,20 +13,34 @@ android {
         applicationId = "com.habitchain.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // Every GitHub build gets a higher version number, so phones accept it as an update.
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        versionCode = build + 1
+        versionName = "1.1.$build"
+    }
+
+    // One fixed key for every build: new versions install over the old app and keep your data.
+    // Fine for a personal app you install yourself; use a private key before publishing on the Play Store.
+    signingConfigs {
+        create("habitchain") {
+            storeFile = file("habitchain-release.jks")
+            storePassword = "habitchain"
+            keyAlias = "habitchain"
+            keyPassword = "habitchain"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("habitchain")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Signed with the debug key so the release APK installs directly on your phone.
-            // Replace with your own keystore before publishing to the Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("habitchain")
         }
     }
 

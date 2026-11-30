@@ -54,4 +54,14 @@ interface HabitDao {
 
     @Query("DELETE FROM entries WHERE habitId = :habitId")
     suspend fun deleteEntriesFor(habitId: Long)
+
+    // ---- Restore from backup ----
+    @Query("DELETE FROM entries")
+    suspend fun deleteAllEntries()
+
+    @Query("DELETE FROM habits")
+    suspend fun deleteAllHabits()
+
+    @Insert
+    suspend fun insertHabits(habits: List<Habit>)
 }

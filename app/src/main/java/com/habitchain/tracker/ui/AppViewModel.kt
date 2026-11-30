@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.habitchain.tracker.HabitApp
+import com.habitchain.tracker.data.Backup
 import com.habitchain.tracker.data.Habit
 import com.habitchain.tracker.domain.DayMap
 import com.habitchain.tracker.domain.Samples
@@ -93,6 +94,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     repo.insertEntries(Samples.history(id, h.startEpochDay, today - 1, chance, seed = 42 + i))
                 }
             }
+        }
+    }
+
+    /** Writes a full backup to the file the user picked (phone storage, Google Drive, …). */
+    fun backupTo(uri: Uri, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val message = withContext(Dispatchers.IO) {
+                runCatching {
+                    val habits = repo.allHabits()
+                    val json = Backup.toJson(habits, repo.allEntries())
+                    val out = ctx.contentResolver.openOutputStream(uri) ?: error("no stream")
+                    out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    "Backup saved: ${habits.size} habit${if (habits.size == 1) "" else "s"}"
+                }.getOrElse { "Couldn't save the backup. Try another location." }
+            }
+            onDone(message)
+        }
+    }
+
+    /** Reads and checks a backup file without changing anything yet. */
+    fun readBackup(uri: Uri, onResult: (Backup.Contents?, String?) -> Unit) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = ctx.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes().toString(Charsets.UTF_8)
+                    } ?: error("no stream")
+                    Backup.parse(text)
+                }
+            }
+            result.fold(
+                onSuccess = { onResult(it, null) },
+                onFailure = { e ->
+                    onResult(null, (e as? IllegalArgumentException)?.message ?: "Couldn't read that file.")
+                }
+            )
+        }
+    }
+
+    /** Replaces all current data with the backup and re-arms its reminders. */
+    fun restore(contents: Backup.Contents, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            repo.allHabits().forEach { ReminderScheduler.cancel(ctx, it.id) }
+            repo.replaceAll(contents.habits, contents.entries)
+            contents.habits.forEach { ReminderScheduler.schedule(ctx, it) }
+            onDone("Restored ${contents.habits.size} habits and ${contents.entries.size} tracked days")
         }
     }
 
